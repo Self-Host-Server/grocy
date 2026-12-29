@@ -2,15 +2,29 @@
 
 A self-hosted [Grocy](https://grocy.info) deployment (groceries and household management) via Docker Compose. All data, including the SQLite database, lives in `./config`.
 
+Login goes through [Authentik](https://goauthentik.io): `oauth2-proxy` is the only published service, and it tells Grocy who is signed in. Grocy's own login is off.
+
+## Set up Authentik
+
+1. Create an **OAuth2/OpenID provider**: confidential client, redirect URI `https://grocy.example.com/oauth2/callback` (strict).
+2. Create an **application** with the slug `grocy`, linked to that provider.
+3. **Bind a group or user to the application.** Without a binding every Authentik user gets in, and each new user becomes a Grocy admin.
+
+Grocy matches people by Authentik username and creates the account on first login. Users should not be able to change their own Authentik username, because taking someone else's gives them that person's Grocy account.
+
 ## Run it
 
 1. Copy the env file: `cp .env.example .env`
-2. Set the port, timezone and user/group IDs in `.env`
+2. Fill in `.env`, using the client ID and secret from the Authentik provider
 3. Start it: `docker compose up -d --wait`
-4. Open `http://localhost:9283` and log in as `admin` / `admin`
-5. **Change that password now**, before exposing Grocy through a reverse proxy
+4. Point your reverse proxy at port `9283`. It must serve Grocy over HTTPS and pass the original `Host` and `X-Forwarded-Proto` headers.
+5. Open the HTTPS URL and log in. Plain `http://<ip>:9283` cannot log in, because the login cookie is HTTPS-only.
 
-The container serves plain HTTP. Terminate TLS at your reverse proxy.
+To log out, open `/oauth2/sign_out`. That ends the Grocy session, not the Authentik one.
+
+## Mobile apps
+
+Apps that use a Grocy API key can't log in through Authentik. To let them in, uncomment `OAUTH2_PROXY_SKIP_AUTH_ROUTES` in `compose.yml` and run `docker compose up -d`. Then create a key in Grocy under **Manage API keys**. Requests to `/api/` need a valid key or a logged-in browser session.
 
 ## Back up
 
