@@ -1,0 +1,20 @@
+services:
+  grocy:
+    image: lscr.io/linuxserver/grocy:v4.8.0-ls355
+    restart: unless-stopped
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - ./config:/config
+    ports:
+      - "${GROCY_PORT:-9283}:80"
+    healthcheck:
+      # Loading / also creates the database and runs migrations after an update.
+      test: ["CMD", "curl", "-fsSL", "-o", "/dev/null", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
