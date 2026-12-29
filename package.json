@@ -5,8 +5,8 @@
     "prettier": "^3.10.3"
   },
   "devDependencies": {
-    "jscpd": "^5.4.4",
-    "textlint": "^16.2.0",
+    "jscpd": "^5.5.0",
+    "textlint": "^16.2.4",
     "textlint-rule-common-misspellings": "^1.0.1",
     "textlint-rule-write-good": "^2.0.0"
   }
