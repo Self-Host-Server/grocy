@@ -6,15 +6,45 @@ services:
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       TZ: ${TZ:-Etc/UTC}
+      # Trust the username oauth2-proxy sends instead of showing Grocy's own login.
+      GROCY_AUTH_CLASS: Grocy\Middleware\Auth\ReverseProxyAuthMiddleware
+      GROCY_REVERSE_PROXY_AUTH_HEADER: X-Forwarded-Preferred-Username
     volumes:
       - ./config:/config
-    ports:
-      - "${GROCY_PORT:-9283}:80"
+    # No ports: anyone who can reach Grocy directly can log in as any user by
+    # sending that header. Only oauth2-proxy may reach it.
     healthcheck:
-      # Loading / also creates the database and runs migrations after an update.
-      test: ["CMD", "curl", "-fsSL", "-o", "/dev/null", "http://localhost/"]
+      # Requested twice on purpose: after an install or update the first / only
+      # clears a cache, the second creates or migrates the database.
+      test: ["CMD", "curl", "-fsS", "http://localhost/", "http://localhost/"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 60s
       start_interval: 2s
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    restart: unless-stopped
+    depends_on:
+      grocy:
+        condition: service_healthy
+    environment:
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${AUTHENTIK_HOST:?set AUTHENTIK_HOST in .env}/application/o/grocy/
+      OAUTH2_PROXY_CLIENT_ID: ${AUTHENTIK_CLIENT_ID:?set AUTHENTIK_CLIENT_ID in .env}
+      OAUTH2_PROXY_CLIENT_SECRET: ${AUTHENTIK_CLIENT_SECRET:?set AUTHENTIK_CLIENT_SECRET in .env}
+      # Quoted: the ": " in the error message is not a valid plain YAML scalar.
+      OAUTH2_PROXY_COOKIE_SECRET: "${OAUTH2_PROXY_COOKIE_SECRET:?run: openssl rand -hex 16}"
+      OAUTH2_PROXY_REDIRECT_URL: ${OAUTH2_PROXY_REDIRECT_URL:?set OAUTH2_PROXY_REDIRECT_URL in .env}
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_UPSTREAMS: http://grocy:80
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*"
+      # Authentik sends email_verified=false by default. Safe with "*" above:
+      # access is decided by Authentik's app bindings, not by the email.
+      OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL: "true"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      # Uncomment for mobile apps: /api/ then needs a Grocy API key, not Authentik.
+      # OAUTH2_PROXY_SKIP_AUTH_ROUTES: ^/api/
+    ports:
+      - "${GROCY_PORT:-9283}:4180"
