@@ -1,47 +1,50 @@
-# Self-Hosting-Template
+# Grocy
 
-A GitHub template repo for bootstrapping new self-hosting projects with linting, CI, and release automation already wired up.
+A self-hosted [Grocy](https://grocy.info) deployment (groceries and household management) via Docker Compose. All data, including the SQLite database, lives in `./config`.
 
-## What's included
+## Run it
 
-- **`environment.yml` / `requirements.txt`** — conda environment (Python, pip, `gh`) with Python deps installed via pip.
-- **`pyproject.toml`** — [tox](https://tox.wiki) environments for linting and formatting:
-  - `lint` — `ruff check`
-  - `format` — `ruff format` + `ruff check --fix` + `prettier --write` + `taplo fmt`
-  - `txt-lint` — [textlint](https://textlint.github.io/) over `**/*.txt`
-  - `prettier` — `prettier --check` over CSS/JS/HTML/JSON/YAML/Markdown
-  - `toml-lint` — `taplo` format/lint check over TOML files
-  - `duplicate-code` — [jscpd](https://github.com/kucherenko/jscpd) zero-tolerance duplicate-code scan (config in `.jscpd.json`). Real duplication should be refactored into a shared file the callers source/import, not waved off by raising the threshold.
-  - `github` — the full read-only CI chain (`lint` + `txt-lint` + `prettier` + `toml-lint` + `duplicate-code`)
-  - `all` — `format` then `github`
-  - Also configures [git-cliff](https://git-cliff.org/) for generating changelogs/PR descriptions from Conventional Commits.
-- **`package.json`** — `prettier` and `textlint` (+ plugins), installed on demand by the relevant tox envs.
-- **`scripts/render_env_docs.py`** — renders `*.md.template` files, substituting `${VAR}` / `${VAR:-default}` / `${VAR:?message}` references (same syntax as `compose.yml`) from `.env`. Run it via `tox -e render-docs` or `make render-docs`. Write `docs/setup.md.template`, run the renderer, and it produces `docs/setup.md` with real values filled in. **Don't use this for docs that get committed if `.env` holds secrets** — either keep the rendered output gitignored, or only template non-sensitive values (domain, ports) and leave real secrets out of the template entirely.
-- **`.github/workflows/`**
-  - `tests.yml` — runs `tox -e github` on every push and PR.
-  - `secret-detection.yml` — [TruffleHog](https://github.com/trufflesecurity/trufflehog) scan on every push and PR.
-  - `release.yml` — on push to `main`, bumps semver based on Conventional Commit prefixes (`feat` → minor, `fix`/other → patch, `!`/`BREAKING CHANGE` → major) and publishes a GitHub Release with an auto-generated changelog.
-- **`CODEOWNERS`** — defaults review ownership to `@Self-Host-Server/code-owners`.
-- **`.gitignore`** — editor/AI-assistant artifacts (`.vscode`, `.cursor`, `CLAUDE.md`, etc.), `.env`, `node_modules`.
+1. Copy the env file: `cp .env.example .env`
+2. Set the port, timezone and user/group IDs in `.env`
+3. Start it: `docker compose up -d --wait`
+4. Open `http://localhost:9283` and log in as `admin` / `admin`
+5. **Change that password now**, before exposing Grocy through a reverse proxy
 
-## Using this template
+The container serves plain HTTP. Terminate TLS at your reverse proxy.
 
-1. Click **Use this template** on GitHub to create a new repo.
-2. Set up the environment:
+## Back up
 
-   ```bash
-   conda env create -f environment.yml
-   conda activate template
-   ```
+Stop Grocy first so the database is not copied mid-write:
 
-3. Install `tox` and run the full check locally before pushing:
+```bash
+docker compose stop
+tar czf "grocy-$(date +%F).tar.gz" config
+docker compose start
+```
 
-   ```bash
-   pip install tox
-   tox -e github   # lint + txt-lint + prettier + toml-lint + duplicate-code
-   tox -e format   # auto-fix formatting issues
-   ```
+Move the archive off this host. It contains your data and password hashes, so don't commit it.
 
-## Contributing
+To restore, run these with your archive's name. The current data is kept in `config.old`:
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the commit convention (Conventional Commits — it drives changelog generation and release versioning) and the local checks to run before opening a PR.
+```bash
+docker compose down
+mv config config.old
+tar xzf grocy-YYYY-MM-DD.tar.gz
+docker compose up -d --wait
+```
+
+Delete `config.old` once the restore looks right, or the next restore will fail to set the current data aside.
+
+## Update
+
+The image version is pinned, so `docker compose pull` alone does not upgrade Grocy.
+
+1. Back up (above)
+2. Change the image tag in `compose.yml` to a newer [release](https://github.com/linuxserver/docker-grocy/releases)
+3. Run `docker compose pull && docker compose up -d --wait`
+
+Database migrations run when the start page loads, which the healthcheck does for you.
+
+## Development
+
+With `.env` in place (step 1 above), run `make conda` once to create the conda environment, then see [CONTRIBUTING.md](CONTRIBUTING.md) for the checks and commit convention.
