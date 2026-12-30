@@ -1,0 +1,5 @@
+#!/bin/bash
+# Grocy needs a PHP list here, but reads environment variables as plain text.
+config=/config/data/config.php
+line="define('GROCY_DEFAULT_PERMISSIONS', explode(',', getenv('GROCY_DEFAULT_PERMISSIONS')));"
+grep -qF "$line" "$config" || sed -i "1a $line" "$config"
