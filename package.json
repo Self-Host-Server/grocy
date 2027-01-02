@@ -6,7 +6,7 @@
   },
   "devDependencies": {
     "jscpd": "^5.5.0",
-    "textlint": "^16.2.4",
+    "textlint": "^16.2.6",
     "textlint-rule-common-misspellings": "^1.0.1",
     "textlint-rule-write-good": "^2.0.0"
   }
